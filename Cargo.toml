@@ -1,0 +1,57 @@
+[package]
+name = "kittiwake"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100"
+description = "Control your Windows PC by talking or typing."
+license = "Apache-2.0"
+repository = "https://github.com/sealresearch/kittiwake"
+readme = "README.md"
+publish = false
+
+[[bin]]
+name = "kittiwake"
+path = "src/main.rs"
+
+[dependencies]
+gpui = "0.3.0"
+gpui_platform = "0.3.0"
+anyhow = "1"
+raw-window-handle = "0.6"
+serde_json = "1"
+sha2 = "0.11"
+unicode-segmentation = "1"
+
+[build-dependencies]
+embed-resource = "3"
+
+[target.'cfg(target_os = "windows")'.dependencies.windows]
+version = "0.62"
+features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Gdi",
+    "Win32_Graphics_Dxgi",
+    "Win32_Media_Audio",
+    "Win32_Security",
+    "Win32_Security_Credentials",
+    "Win32_Storage_EnhancedStorage",
+    "Win32_System_Com",
+    "Win32_System_Com_StructuredStorage",
+    "Win32_System_Diagnostics_ToolHelp",
+    "Win32_System_JobObjects",
+    "Win32_System_LibraryLoader",
+    "Win32_System_SystemInformation",
+    "Win32_System_Threading",
+    "Win32_System_Variant",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_Shell",
+    "Win32_UI_Shell_Common",
+    "Win32_UI_Shell_PropertiesSystem",
+    "Win32_UI_WindowsAndMessaging",
+]
+
+[profile.dev]
+opt-level = 1
+
+[profile.dev.package."*"]
+opt-level = 2

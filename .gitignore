@@ -1,0 +1,19 @@
+# Build output
+/target
+/cheep/target
+
+# The helper programs, see scripts/helpers.ps1
+/bin/
+
+# Logs
+*.log
+
+# Keys and local settings
+.env
+.env.*
+
+# Editors and Windows
+.idea/
+.vscode/
+Thumbs.db
+desktop.ini

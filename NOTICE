@@ -1,0 +1,8 @@
+Kittiwake
+
+kittiwake.exe carries two helper programs, Ocellus and the Cheep helper, and
+a text field adapted from GPUI. THIRD_PARTY_NOTICES.md lists these parts by
+others with their licences: Ocellus (Apache-2.0, with GPU kernels compiled
+from flash-linear-attention, MIT), the Shearwater engine (Apache-2.0) and
+GPUI by Zed Industries (Apache-2.0). The models that setup downloads have
+licences of their own, given on their Hugging Face pages.

@@ -1,0 +1,8 @@
+# Cheep's processor route is written for AVX-512 with VNNI and BF16 (Zen 4 and
+# Sapphire Rapids, or newer). Without these flags it's right but many times
+# slower. A variable RUSTFLAGS replaces this list, so repeat them there.
+[target.x86_64-pc-windows-msvc]
+rustflags = [
+    "-C", "target-cpu=x86-64-v4",
+    "-C", "target-feature=+crt-static,+avx512vnni,+avx512bf16,+avx512vbmi,+avx512vbmi2,+avx512ifma,+avx512bitalg,+avx512vpopcntdq,+gfni",
+]

@@ -1,0 +1,112 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  # Gets the helper programs, runs the tests (which don't touch the screen,
+  # mouse or network) and builds kittiwake.exe.
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.100.1"
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            . -> target
+            cheep -> target
+      - name: Helper programs
+        shell: pwsh
+        run: ./scripts/helpers.ps1
+      - run: cargo test --locked
+      - run: cargo build --release --locked
+      - name: Package
+        shell: pwsh
+        run: |
+          $v = (cargo metadata --no-deps --format-version 1 | ConvertFrom-Json).packages[0].version
+          New-Item -ItemType Directory -Force pack, out | Out-Null
+          Copy-Item target/release/kittiwake.exe, LICENSE, NOTICE, THIRD_PARTY_NOTICES.md pack/
+          Compress-Archive -Path pack/* -DestinationPath "out/kittiwake-$v-windows-x64.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kittiwake
+          path: out/*
+          if-no-files-found: error
+
+  # Starts the app on GitHub's machine and takes pictures of a few screens.
+  # Its machine has no graphics card, so this may fail without anything being wrong.
+  screens:
+    needs: build
+    runs-on: windows-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: kittiwake
+      - name: Take pictures
+        shell: pwsh
+        run: |
+          Expand-Archive kittiwake-*-windows-x64.zip app
+          $env:KITTIWAKE_DIR = "$PWD\home"
+          New-Item -ItemType Directory -Force screens | Out-Null
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          function Shot([string]$name, [string]$flags, [int]$wait) {
+            $p = Start-Process app\kittiwake.exe -ArgumentList $flags -PassThru
+            Start-Sleep -Seconds $wait
+            $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+            $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+            $g = [System.Drawing.Graphics]::FromImage($bmp)
+            $op = [System.Drawing.CopyPixelOperation]::SourceCopy -bor [System.Drawing.CopyPixelOperation]::CaptureBlt
+            $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size, $op)
+            $bmp.Save("screens\$name.png")
+            if (-not $p.HasExited) { Stop-Process $p -Force } else { "$name exited with $($p.ExitCode)" }
+            Start-Sleep -Seconds 1
+          }
+          Shot setup '--setup --ocellus-ready' 6
+          Shot tab '--no-setup --ocellus-ready --filmable' 6
+          Shot pieces '--no-setup --ocellus-ready --filmable --pieces' 7
+          Shot teach '--no-setup --ocellus-ready --filmable --demo teach' 10
+          Shot settings '--no-setup --ocellus-ready --settings' 6
+          Shot memory '--no-setup --ocellus-ready --memory' 6
+          Get-ChildItem home -Recurse -Filter log.txt | Get-Content -Tail 40
+      - uses: actions/upload-artifact@v4
+        with:
+          name: screens
+          path: screens/*
+
+  # A tag like v0.1.0 publishes the program as a GitHub release.
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: kittiwake
+          path: out
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          v="${GITHUB_REF_NAME#v}"
+          (cd out && sha256sum * > SHA256SUMS.txt)
+          cat > notes.md <<EOF
+          Kittiwake $v for 64-bit Windows, so far only tried on Windows 11. Unzip it anywhere and start \`kittiwake.exe\`. Setup downloads Ocellus (379 MB) and Cheep (151 MB) the first time.
+
+          It needs an NVIDIA RTX 30 series card or newer. Voice needs a processor with AVX-512; without one you can still type. The program isn't signed yet, so Windows may warn before it starts it the first time.
+
+          See the [README](https://github.com/${GITHUB_REPOSITORY}#readme) for what it does and what it can't do yet.
+          EOF
+          gh release create "$GITHUB_REF_NAME" out/* --title "Kittiwake $v" --notes-file notes.md --verify-tag
