@@ -73,4 +73,3 @@ Every push to `main` builds the same zip, which you can download from the run's 
 - **Name.** Kittiwake hasn't been checked for trademarks yet.
 - **Signing.** The program isn't signed, so Windows SmartScreen may warn people the first time.
 - **AI plans.** Kittiwake starts the official Claude Code and Codex programs, signed in by the user, and never handles their sign-in. Check Anthropic's and OpenAI's terms again before promoting this route widely; API keys are always fine.
-- **Pictures.** `docs/` has no pictures of the new logo yet.

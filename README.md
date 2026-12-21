@@ -4,6 +4,10 @@ Control your Windows PC by talking or typing. Say what you want done, and Kittiw
 
 A kittiwake is a small gull that's named after its own call.
 
+![Kittiwake at work in a made-up photo editor: the blue tab at the top reads 'Exporting for web' next to a stop button, while Kittiwake's own blue cursor clicks the File menu.](docs/pictures/do.webp)
+
+*From the built-in demo. The photo editor is made up and the steps play from a script.*
+
 ## How it works
 
 Three parts work together:
@@ -23,6 +27,8 @@ Ocellus handles direct commands like `click Save` or `open Notepad and type hell
 - **Easy to stop.** Press Stop, hold Esc or move the mouse.
 - **Remembers your names.** `When I say web, open Helium` works, and you can tag icons that have no text.
 - **Shows as well as does.** It can answer a question, or circle what you're looking for.
+
+![Kittiwake teaching in the same demo: a green note points an arrow at the Quick Selection tool, a dashed blue circle marks the blossoms, and a second note explains the next step.](docs/pictures/teach.webp)
 
 ## Requirements
 
