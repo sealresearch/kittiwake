@@ -51,6 +51,14 @@ jobs:
               [DllImport("user32.dll")] static extern IntPtr GetDC(IntPtr window);
               [DllImport("user32.dll")] static extern int ReleaseDC(IntPtr window, IntPtr dc);
               [DllImport("gdi32.dll")] static extern bool BitBlt(IntPtr to, int x, int y, int w, int h, IntPtr from, int fx, int fy, int op);
+              [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern bool SystemParametersInfo(int action, int param, string value, int flags);
+              [DllImport("user32.dll")] static extern bool SetSysColors(int count, int[] which, int[] colors);
+
+              // No wallpaper, one colour (0xBBGGRR) behind everything.
+              public static void Plain(int color) {
+                  SystemParametersInfo(0x14, 0, "", 3);
+                  SetSysColors(1, new[] { 1 }, new[] { color });
+              }
 
               // 0 means it worked.
               public static int Resize(int w, int h) {
@@ -83,24 +91,34 @@ jobs:
           }
           '@
           "Resize: $([Screen]::Resize(1920, 1080)), screen is now $([Screen]::Size())"
+          # The same dark blue as the pictures on seal.computer, and nothing else open.
+          [Screen]::Plain(0x2C2117)
+          (New-Object -ComObject Shell.Application).MinimizeAll()
+          Start-Sleep -Seconds 2
 
           Expand-Archive (Get-Item kittiwake-*-windows-x64.zip).FullName app
           $env:KITTIWAKE_DIR = "$PWD\home"
           New-Item -ItemType Directory -Force screens | Out-Null
-          function Shot([string]$name, [string]$flags, [int]$wait) {
+          # Takes a picture at each of the given seconds after the start.
+          function Shot([string]$name, [string]$flags, [double[]]$times) {
             $p = Start-Process app\kittiwake.exe -ArgumentList $flags -PassThru
-            Start-Sleep -Seconds $wait
-            [Screen]::Save("$PWD\screens\$name.png")
+            $t0 = Get-Date
+            foreach ($t in $times) {
+              $left = $t - ((Get-Date) - $t0).TotalSeconds
+              if ($left -gt 0) { Start-Sleep -Milliseconds ([int]($left * 1000)) }
+              $file = if ($times.Count -gt 1) { "$name-$t" } else { $name }
+              [Screen]::Save("$PWD\screens\$file.png")
+            }
             if ($p.HasExited) { "$name exited with $($p.ExitCode)" } else { Stop-Process -Id $p.Id -Force }
             Start-Sleep -Seconds 2
           }
           Shot setup '--setup --ocellus-ready' 8
           Shot tab '--no-setup --ocellus-ready --filmable' 8
           Shot pieces '--no-setup --ocellus-ready --filmable --pieces' 8
-          Shot teach '--no-setup --ocellus-ready --filmable --demo teach' 12
+          Shot teach '--no-setup --ocellus-ready --filmable --demo teach' 6, 9, 13, 15
+          Shot doit '--no-setup --ocellus-ready --filmable --demo doit' 4, 5, 6, 8, 10
           Shot settings '--no-setup --ocellus-ready --settings' 8
           Shot memory '--no-setup --ocellus-ready --memory' 8
-          Get-ChildItem home -Recurse -Filter log.txt | Get-Content -Tail 40
       - uses: actions/upload-artifact@v4
         if: always()
         with:
