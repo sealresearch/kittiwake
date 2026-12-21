@@ -66,7 +66,7 @@ When something is slow or goes wrong, start with `%LOCALAPPDATA%\Kittiwake\log.t
 1. Raise `version` in `Cargo.toml`, and in `cheep/Cargo.toml` if the helper changed.
 2. Push a tag like `v0.1.1`. GitHub builds and tests everything on Windows and publishes the zip with its checksum as a release (`.github/workflows/ci.yml`).
 
-Every push to `main` builds the same zip, which you can download from the run's page. The run also starts the app on GitHub's machine and takes pictures of a few screens; that machine has no graphics card, so if that step fails nothing has to be wrong.
+Every push to `main` builds the same zip, which you can download from the run's page. To see a few screens of that build, start the `screens` workflow by hand with the run's id (`gh workflow run screens -f run=<id>`). It starts the app on GitHub's machine and takes pictures. That machine has no graphics card, so Windows draws in software there.
 
 ## Open points
 

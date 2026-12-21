@@ -1,0 +1,108 @@
+name: screens
+
+# Starts a finished build on GitHub's machine and takes pictures of a few
+# screens. Run it by hand with the id of a ci run (the number in its address);
+# it downloads that run's zip. The machine has no graphics card, so Windows
+# draws in software and the pictures may look a little different.
+on:
+  workflow_dispatch:
+    inputs:
+      run:
+        description: "Id of a finished ci run"
+        required: true
+
+jobs:
+  screens:
+    runs-on: windows-latest
+    permissions:
+      actions: read
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: kittiwake
+          run-id: ${{ inputs.run }}
+          github-token: ${{ github.token }}
+      - name: Take pictures
+        # Windows PowerShell, for System.Drawing from the .NET Framework.
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Add-Type -ReferencedAssemblies System.Drawing -TypeDefinition @'
+          using System;
+          using System.Drawing;
+          using System.Runtime.InteropServices;
+
+          public static class Screen {
+              [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+              struct DEVMODE {
+                  [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string dmDeviceName;
+                  public short dmSpecVersion, dmDriverVersion, dmSize, dmDriverExtra;
+                  public int dmFields, dmPositionX, dmPositionY, dmDisplayOrientation, dmDisplayFixedOutput;
+                  public short dmColor, dmDuplex, dmYResolution, dmTTOption, dmCollate;
+                  [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string dmFormName;
+                  public short dmLogPixels;
+                  public int dmBitsPerPel, dmPelsWidth, dmPelsHeight, dmDisplayFlags, dmDisplayFrequency;
+                  public int dmICMMethod, dmICMIntent, dmMediaType, dmDitherType, dmReserved1, dmReserved2;
+                  public int dmPanningWidth, dmPanningHeight;
+              }
+              [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern bool EnumDisplaySettings(string device, int mode, ref DEVMODE dm);
+              [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int ChangeDisplaySettings(ref DEVMODE dm, int flags);
+              [DllImport("user32.dll")] static extern int GetSystemMetrics(int index);
+              [DllImport("user32.dll")] static extern IntPtr GetDC(IntPtr window);
+              [DllImport("user32.dll")] static extern int ReleaseDC(IntPtr window, IntPtr dc);
+              [DllImport("gdi32.dll")] static extern bool BitBlt(IntPtr to, int x, int y, int w, int h, IntPtr from, int fx, int fy, int op);
+
+              // 0 means it worked.
+              public static int Resize(int w, int h) {
+                  var dm = new DEVMODE();
+                  dm.dmSize = (short)Marshal.SizeOf(typeof(DEVMODE));
+                  if (!EnumDisplaySettings(null, -1, ref dm)) return -100;
+                  dm.dmPelsWidth = w;
+                  dm.dmPelsHeight = h;
+                  dm.dmFields = 0x80000 | 0x100000;
+                  return ChangeDisplaySettings(ref dm, 0);
+              }
+
+              public static string Size() {
+                  return GetSystemMetrics(0) + "x" + GetSystemMetrics(1);
+              }
+
+              // SRCCOPY | CAPTUREBLT, so windows drawn by the compositor are in it too.
+              public static void Save(string path) {
+                  int w = GetSystemMetrics(0), h = GetSystemMetrics(1);
+                  using (var bmp = new Bitmap(w, h))
+                  using (var g = Graphics.FromImage(bmp)) {
+                      IntPtr to = g.GetHdc();
+                      IntPtr from = GetDC(IntPtr.Zero);
+                      BitBlt(to, 0, 0, w, h, from, 0, 0, 0x40CC0020);
+                      ReleaseDC(IntPtr.Zero, from);
+                      g.ReleaseHdc(to);
+                      bmp.Save(path, System.Drawing.Imaging.ImageFormat.Png);
+                  }
+              }
+          }
+          '@
+          "Resize: $([Screen]::Resize(1920, 1080)), screen is now $([Screen]::Size())"
+
+          Expand-Archive (Get-Item kittiwake-*-windows-x64.zip).FullName app
+          $env:KITTIWAKE_DIR = "$PWD\home"
+          New-Item -ItemType Directory -Force screens | Out-Null
+          function Shot([string]$name, [string]$flags, [int]$wait) {
+            $p = Start-Process app\kittiwake.exe -ArgumentList $flags -PassThru
+            Start-Sleep -Seconds $wait
+            [Screen]::Save("$PWD\screens\$name.png")
+            if ($p.HasExited) { "$name exited with $($p.ExitCode)" } else { Stop-Process -Id $p.Id -Force }
+            Start-Sleep -Seconds 2
+          }
+          Shot setup '--setup --ocellus-ready' 8
+          Shot tab '--no-setup --ocellus-ready --filmable' 8
+          Shot pieces '--no-setup --ocellus-ready --filmable --pieces' 8
+          Shot teach '--no-setup --ocellus-ready --filmable --demo teach' 12
+          Shot settings '--no-setup --ocellus-ready --settings' 8
+          Shot memory '--no-setup --ocellus-ready --memory' 8
+          Get-ChildItem home -Recurse -Filter log.txt | Get-Content -Tail 40
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screens
+          path: screens/*
