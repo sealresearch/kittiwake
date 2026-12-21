@@ -22,12 +22,12 @@ jobs:
           name: kittiwake
           run-id: ${{ inputs.run }}
           github-token: ${{ github.token }}
-      - name: Take pictures
+      - name: Get the screen ready
         # Windows PowerShell, for System.Drawing from the .NET Framework.
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
-          Add-Type -ReferencedAssemblies System.Drawing -TypeDefinition @'
+          $cs = @'
           using System;
           using System.Drawing;
           using System.Runtime.InteropServices;
@@ -53,6 +53,35 @@ jobs:
               [DllImport("gdi32.dll")] static extern bool BitBlt(IntPtr to, int x, int y, int w, int h, IntPtr from, int fx, int fy, int op);
               [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern bool SystemParametersInfo(int action, int param, string value, int flags);
               [DllImport("user32.dll")] static extern bool SetSysColors(int count, int[] which, int[] colors);
+
+              [DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
+              [DllImport("user32.dll")] static extern void mouse_event(int flags, int dx, int dy, int data, IntPtr extra);
+
+              public static void Click(int x, int y, bool right) {
+                  SetCursorPos(x, y);
+                  mouse_event(right ? 8 : 2, 0, 0, 0, IntPtr.Zero);
+                  mouse_event(right ? 16 : 4, 0, 0, 0, IntPtr.Zero);
+              }
+
+              // The middle of the pixels near one colour in a part of the screen, or "" if none.
+              public static string Find(int x0, int y0, int x1, int y1, int r, int g, int b) {
+                  int w = GetSystemMetrics(0), h = GetSystemMetrics(1);
+                  using (var bmp = new Bitmap(w, h))
+                  using (var gr = Graphics.FromImage(bmp)) {
+                      IntPtr to = gr.GetHdc();
+                      IntPtr from = GetDC(IntPtr.Zero);
+                      BitBlt(to, 0, 0, w, h, from, 0, 0, 0x40CC0020);
+                      ReleaseDC(IntPtr.Zero, from);
+                      gr.ReleaseHdc(to);
+                      long sx = 0, sy = 0, n = 0;
+                      for (int y = y0; y < Math.Min(y1, h); y++)
+                          for (int x = x0; x < Math.Min(x1, w); x++) {
+                              var c = bmp.GetPixel(x, y);
+                              if (Math.Abs(c.R - r) + Math.Abs(c.G - g) + Math.Abs(c.B - b) < 60) { sx += x; sy += y; n++; }
+                          }
+                      return n < 20 ? "" : (sx / n) + "," + (sy / n);
+                  }
+              }
 
               // No wallpaper, one colour (0xBBGGRR) behind everything.
               public static void Plain(int color) {
@@ -90,6 +119,9 @@ jobs:
               }
           }
           '@
+          # The next steps use it too.
+          Set-Content screen.cs $cs
+          Add-Type -ReferencedAssemblies System.Drawing -TypeDefinition $cs
           "Resize: $([Screen]::Resize(1920, 1080)), screen is now $([Screen]::Size())"
           # The same dark blue as the pictures on seal.computer, and nothing else open.
           [Screen]::Plain(0x2C2117)
@@ -99,6 +131,40 @@ jobs:
           Expand-Archive (Get-Item kittiwake-*-windows-x64.zip).FullName app
           $env:KITTIWAKE_DIR = "$PWD\home"
           New-Item -ItemType Directory -Force screens | Out-Null
+      - name: Tray icon and a second start
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Add-Type -ReferencedAssemblies System.Drawing -TypeDefinition ((Get-Content screen.cs) -join "`n")
+          $env:KITTIWAKE_DIR = "$PWD\home"
+          $p = Start-Process app\kittiwake.exe -ArgumentList '--no-setup --ocellus-ready' -PassThru
+          Start-Sleep -Seconds 8
+          # A second start should hand over to the first, which opens settings.
+          $q = Start-Process app\kittiwake.exe -ArgumentList '--no-setup --ocellus-ready' -PassThru
+          Start-Sleep -Seconds 5
+          "second start: exited $($q.HasExited), code $($q.ExitCode)"
+          [Screen]::Save("$PWD\screens\second.png")
+          # Open the hidden part of the tray (the ^ by the clock) and look for the gull's blue.
+          [Screen]::Click(1702, 1055, $false)
+          Start-Sleep -Seconds 2
+          [Screen]::Save("$PWD\screens\tray.png")
+          $gull = [Screen]::Find(1300, 700, 1920, 1030, 0x2E, 0x5B, 0xFF)
+          "gull: $gull"
+          if ($gull) {
+            $x, $y = $gull.Split(',')
+            [Screen]::Click([int]$x, [int]$y, $true)
+            Start-Sleep -Seconds 2
+            [Screen]::Save("$PWD\screens\tray-menu.png")
+          }
+          "still running: $(-not $p.HasExited)"
+          Stop-Process -Id $p.Id -Force
+          Start-Sleep -Seconds 2
+      - name: Take pictures
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Add-Type -ReferencedAssemblies System.Drawing -TypeDefinition ((Get-Content screen.cs) -join "`n")
+          $env:KITTIWAKE_DIR = "$PWD\home"
           # Takes a picture at each of the given seconds after the start.
           function Shot([string]$name, [string]$flags, [double[]]$times) {
             $p = Start-Process app\kittiwake.exe -ArgumentList $flags -PassThru
